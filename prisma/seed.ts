@@ -17,6 +17,7 @@ async function main() {
   });
   if (existing) {
     console.log(`"${BUSINESS_NAME}" already exists, nothing to do.`);
+    printOwnerLink(existing.id);
     return;
   }
 
@@ -33,6 +34,13 @@ async function main() {
   for (const branch of business.branches) {
     console.log(`  ${branch.name}: ${branch.id}`);
   }
+  printOwnerLink(business.id);
+}
+
+// There's no owner login in v1, so the owner reaches their pages by link.
+function printOwnerLink(businessId: string) {
+  const appUrl = process.env.APP_URL ?? "http://localhost:3000";
+  console.log(`Owner QR codes page: ${new URL(`/owner/${businessId}/qr`, appUrl)}`);
 }
 
 main()
