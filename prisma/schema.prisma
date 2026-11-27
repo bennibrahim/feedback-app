@@ -39,10 +39,16 @@ model Feedback {
   branchId  String   @map("branch_id") @db.Uuid
   rating    Int
   comment   String?  @db.VarChar(500)
+  // The sender's internet address, scrambled (hashed) so the real address is
+  // never stored. Used only to spot many ratings from one place. Empty on
+  // rows saved before spam protection existed.
+  ipHash    String?  @map("ip_hash") @db.VarChar(64)
   createdAt DateTime @default(now()) @map("created_at")
   branch    Branch   @relation(fields: [branchId], references: [id])
 
   // Keeps "latest feedback for a branch" fast, even with millions of rows.
   @@index([branchId, createdAt])
+  // Keeps "recent ratings from this address for this branch" fast (spam checks).
+  @@index([branchId, ipHash, createdAt])
   @@map("feedback")
 }

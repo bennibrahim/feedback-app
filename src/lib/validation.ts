@@ -14,10 +14,14 @@ export function isValidUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
 
+// Cloudflare's CAPTCHA tokens are at most this long.
+const MAX_CAPTCHA_TOKEN_LENGTH = 2048;
+
 export type FeedbackInput = {
   branchId: string;
   rating: number;
   comment: string | null;
+  captchaToken: string | null; // only sent after the visitor solved a CAPTCHA
 };
 
 type ValidationResult =
@@ -30,7 +34,10 @@ export function validateFeedback(body: unknown): ValidationResult {
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "Request body must be a JSON object." };
   }
-  const { branchId, rating, comment } = body as Record<string, unknown>;
+  const { branchId, rating, comment, captchaToken } = body as Record<
+    string,
+    unknown
+  >;
 
   if (!isValidUuid(branchId)) {
     return { ok: false, error: "Branch ID is missing or not valid." };
@@ -59,6 +66,16 @@ export function validateFeedback(body: unknown): ValidationResult {
     };
   }
 
+  // The CAPTCHA token is optional, but if it's there it must be sensible text.
+  if (
+    captchaToken !== undefined &&
+    captchaToken !== null &&
+    (typeof captchaToken !== "string" ||
+      captchaToken.length > MAX_CAPTCHA_TOKEN_LENGTH)
+  ) {
+    return { ok: false, error: "CAPTCHA token is not valid." };
+  }
+
   return {
     ok: true,
     data: {
@@ -66,6 +83,10 @@ export function validateFeedback(body: unknown): ValidationResult {
       rating,
       // An empty or spaces-only comment is saved as "no comment".
       comment: trimmedComment === "" ? null : trimmedComment,
+      captchaToken:
+        typeof captchaToken === "string" && captchaToken !== ""
+          ? captchaToken
+          : null,
     },
   };
 }

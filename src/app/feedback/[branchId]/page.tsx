@@ -48,6 +48,8 @@ async function BranchFeedback({
       branchId={branch.id}
       branchName={branch.name}
       businessName={branch.business.name}
+      // Public key for the CAPTCHA widget (safe to send to the browser).
+      captchaSiteKey={process.env.TURNSTILE_SITE_KEY ?? ""}
     />
   );
 }
