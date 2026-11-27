@@ -1,0 +1,71 @@
+// Input rules for feedback, in one place.
+// The API uses these as the real check. The page reuses a couple of them,
+// but the browser is never trusted: the server always checks again.
+
+export const MAX_COMMENT_LENGTH = 500;
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// True if the value looks like a UUID (the format of our ids).
+// We check this before querying, because Postgres throws an error
+// if you ask it for a UUID column with something that isn't one.
+export function isValidUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+export type FeedbackInput = {
+  branchId: string;
+  rating: number;
+  comment: string | null;
+};
+
+type ValidationResult =
+  | { ok: true; data: FeedbackInput }
+  | { ok: false; error: string };
+
+// Checks the body of a POST /api/feedback request.
+// Returns clean data if everything is valid, or a message saying what's wrong.
+export function validateFeedback(body: unknown): ValidationResult {
+  if (typeof body !== "object" || body === null) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+  const { branchId, rating, comment } = body as Record<string, unknown>;
+
+  if (!isValidUuid(branchId)) {
+    return { ok: false, error: "Branch ID is missing or not valid." };
+  }
+
+  // Must be an actual number, a whole one, from 1 to 5.
+  // So "5" (text), 2.5 and 6 are all rejected.
+  if (
+    typeof rating !== "number" ||
+    !Number.isInteger(rating) ||
+    rating < 1 ||
+    rating > 5
+  ) {
+    return { ok: false, error: "Rating must be a whole number from 1 to 5." };
+  }
+
+  // The comment is optional, but if it's there it must be text.
+  if (comment !== undefined && comment !== null && typeof comment !== "string") {
+    return { ok: false, error: "Comment must be text." };
+  }
+  const trimmedComment = typeof comment === "string" ? comment.trim() : "";
+  if (trimmedComment.length > MAX_COMMENT_LENGTH) {
+    return {
+      ok: false,
+      error: `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer.`,
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      branchId,
+      rating,
+      // An empty or spaces-only comment is saved as "no comment".
+      comment: trimmedComment === "" ? null : trimmedComment,
+    },
+  };
+}
