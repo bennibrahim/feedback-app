@@ -34,6 +34,11 @@ async function Dashboard({
   const { businessId } = await params;
   if (!isValidUuid(businessId)) notFound();
 
+  // Database work (and reading the clock) happens per visit, never while
+  // Next.js prerenders the page. (Logging in to Postgres uses random numbers,
+  // which prerendering forbids.)
+  await connection();
+
   // This business and only its own branches.
   const business = await prisma.business.findUnique({
     where: { id: businessId },
@@ -51,7 +56,7 @@ async function Dashboard({
   const branches = results.filter((result) => result !== null);
 
   // "3 hours ago" needs the current time, loaded like any other data.
-  const now = await getRequestTime();
+  const now = getRequestTime();
 
   return (
     <>
@@ -157,12 +162,11 @@ function Stars({ rating }: { rating: number }) {
   );
 }
 
-// The current time for this visit. Next.js requires connection() first, so the
-// clock is read when someone visits, not at build time. It's a separate
-// function because React components should only turn data into HTML; reading
-// the clock is loading data, like reading the database.
-async function getRequestTime(): Promise<number> {
-  await connection();
+// The current time for this visit (connection() above makes sure it's read
+// when someone visits, not at build time). It's a separate function because
+// React components should only turn data into HTML; reading the clock is
+// loading data, like reading the database.
+function getRequestTime(): number {
   return Date.now();
 }
 

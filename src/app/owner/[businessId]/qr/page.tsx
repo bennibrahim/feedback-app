@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { prisma } from "@/lib/db";
 import { getFeedbackUrl, makeQrCodePng } from "@/lib/qr";
 import { isValidUuid } from "@/lib/validation";
@@ -32,6 +33,10 @@ async function QrCodeList({
 }) {
   const { businessId } = await params;
   if (!isValidUuid(businessId)) notFound();
+
+  // Database work happens per visit, never while Next.js prerenders the page.
+  // (Logging in to Postgres uses random numbers, which prerendering forbids.)
+  await connection();
 
   // One query, filtered by business: this business and only its own branches.
   const business = await prisma.business.findUnique({

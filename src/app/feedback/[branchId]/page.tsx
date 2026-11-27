@@ -2,6 +2,7 @@
 // URL: /feedback/<branch id>
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { prisma } from "@/lib/db";
 import { isValidUuid } from "@/lib/validation";
 import { FeedbackForm } from "./feedback-form";
@@ -31,6 +32,10 @@ async function BranchFeedback({
 }) {
   const { branchId } = await params;
   if (!isValidUuid(branchId)) notFound();
+
+  // Database work happens per visit, never while Next.js prerenders the page.
+  // (Logging in to Postgres uses random numbers, which prerendering forbids.)
+  await connection();
 
   const branch = await prisma.branch.findUnique({
     where: { id: branchId },
