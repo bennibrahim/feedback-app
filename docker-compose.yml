@@ -1,0 +1,17 @@
+# Local Postgres database for development only.
+# Start it:  docker compose up -d
+# Stop it:   docker compose down   (your data is kept in the volume)
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres # local only, never used in production
+      POSTGRES_DB: feedback
+    ports:
+      - "127.0.0.1:5432:5432" # only reachable from this computer
+    volumes:
+      - db-data:/var/lib/postgresql/data # keeps data when the container restarts
+
+volumes:
+  db-data:

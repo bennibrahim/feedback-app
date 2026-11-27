@@ -1,0 +1,48 @@
+// The database tables, their columns, and how they connect.
+// After changing this file, run: npx prisma migrate dev
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// A business, for example a café chain.
+// Every query must be filtered by business so data never leaks between businesses.
+model Business {
+  id       String   @id @default(uuid()) @db.Uuid
+  name     String
+  branches Branch[]
+
+  @@map("businesses")
+}
+
+// One café location. Its QR code links to its feedback page.
+model Branch {
+  id         String     @id @default(uuid()) @db.Uuid
+  businessId String     @map("business_id") @db.Uuid
+  name       String
+  business   Business   @relation(fields: [businessId], references: [id])
+  feedback   Feedback[]
+
+  @@index([businessId])
+  @@map("branches")
+}
+
+// One customer's feedback for one branch.
+// The API checks that rating is 1–5 before saving.
+model Feedback {
+  id        String   @id @default(uuid()) @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  rating    Int
+  comment   String?  @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at")
+  branch    Branch   @relation(fields: [branchId], references: [id])
+
+  // Keeps "latest feedback for a branch" fast, even with millions of rows.
+  @@index([branchId, createdAt])
+  @@map("feedback")
+}
