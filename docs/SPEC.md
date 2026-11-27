@@ -22,7 +22,7 @@ A café chain with 3 branches wants customers to scan a QR code after their visi
 1. A feedback page for each branch: tap 1–5 stars, optional comment, submit.
 2. A QR code for each branch that opens its feedback page.
 3. An owner dashboard showing, for each branch: average rating, number of responses, latest comments.
-4. Owner sign-up and login: email, password, business name and branch names. The dashboard and QR codes are only shown to the logged-in owner.
+4. Owner sign-up and login. Sign-up has two steps: (1) an account (name, email, password), then (2) the café (business name and branch names). The dashboard and QR codes are only shown to the logged-in owner, and login attempts are rate limited.
 
 **Must be**
 - Done in under 30 seconds on a phone.
@@ -66,6 +66,6 @@ A business has many branches. A branch has many feedback entries. An owner has o
 3. QR code for each branch. (done)
 4. Dashboard and `GET /api/branches/[id]/feedback`. (done)
 5. Test on a phone. (done)
-6. Spam protection.
-7. Owner sign-up and login.
+6. Spam protection. (done)
+7. Owner sign-up and login. (done)
 8. Deploy (Vercel).

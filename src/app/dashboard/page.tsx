@@ -1,57 +1,61 @@
 // Owner dashboard: for each branch, the average rating, the number of
-// responses, and the latest comments.
-// URL: /owner/<business id>
-// There's no owner login in v1, so this link itself is the key to the page.
+// responses, and the latest comments. Only for the logged-in owner.
+// URL: /dashboard
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { cardClass } from "@/app/form-styles";
+import { requireOwner } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { getBranchFeedback, type BranchFeedback } from "@/lib/feedback-stats";
-import { isValidUuid } from "@/lib/validation";
+import { LogoutButton } from "./logout-button";
+import { SetupForm } from "./setup-form";
 
-export default function DashboardPage({
-  params,
-}: PageProps<"/owner/[businessId]">) {
+export default function DashboardPage() {
   return (
     <main className="flex-1 bg-stone-100 px-4 py-10 font-sans dark:bg-stone-950">
       <div className="mx-auto max-w-5xl">
         <Suspense fallback={<LoadingPlaceholder />}>
-          <Dashboard params={params} />
+          <Dashboard />
         </Suspense>
       </div>
     </main>
   );
 }
 
-// Loads the business, its branches and their feedback numbers.
-// It reads the URL and the database, so it has to sit inside <Suspense>.
-async function Dashboard({
-  params,
-}: {
-  params: Promise<{ businessId: string }>;
-}) {
-  const { businessId } = await params;
-  if (!isValidUuid(businessId)) notFound();
+// Loads the owner's business, its branches and their feedback numbers.
+// It reads the login cookie and the database, so it sits inside <Suspense>.
+async function Dashboard() {
+  // Logged-out visitors are sent to /login. (Reading the login cookie also
+  // makes this per-visit work that Next.js never prerenders.)
+  const owner = await requireOwner();
 
-  // Database work (and reading the clock) happens per visit, never while
-  // Next.js prerenders the page. (Logging in to Postgres uses random numbers,
-  // which prerendering forbids.)
-  await connection();
+  // Just signed up? Sign-up step 2: set up the café first.
+  if (!owner.business) {
+    return (
+      <div className={`mx-auto ${cardClass}`}>
+        <h1 className="text-2xl font-semibold text-stone-900 dark:text-stone-50">
+          Set up your café
+        </h1>
+        <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+          Step 2 of 2. Branch names can&apos;t be changed later in this
+          version, so check the spelling.
+        </p>
+        <SetupForm />
+      </div>
+    );
+  }
+  const business = owner.business;
 
-  // This business and only its own branches.
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: {
-      name: true,
-      branches: { select: { id: true }, orderBy: { name: "asc" } },
-    },
+  // Only this owner's business, and only its own branches.
+  const branchIds = await prisma.branch.findMany({
+    where: { businessId: business.id },
+    select: { id: true },
+    orderBy: { name: "asc" },
   });
-  if (!business) notFound();
 
   // The same function the API uses, for every branch at the same time.
   const results = await Promise.all(
-    business.branches.map((branch) => getBranchFeedback(businessId, branch.id)),
+    branchIds.map((branch) => getBranchFeedback(business.id, branch.id)),
   );
   const branches = results.filter((result) => result !== null);
 
@@ -64,12 +68,15 @@ async function Dashboard({
         <h1 className="text-2xl font-semibold text-stone-900 dark:text-stone-50">
           {business.name} dashboard
         </h1>
-        <Link
-          href={`/owner/${businessId}/qr`}
-          className="text-sm font-medium text-amber-700 hover:underline dark:text-amber-400"
-        >
-          QR codes →
-        </Link>
+        <nav className="flex items-center gap-5">
+          <Link
+            href="/dashboard/qr"
+            className="text-sm font-medium text-amber-700 hover:underline dark:text-amber-400"
+          >
+            QR codes →
+          </Link>
+          <LogoutButton />
+        </nav>
       </header>
 
       {branches.length === 0 ? (
@@ -162,8 +169,8 @@ function Stars({ rating }: { rating: number }) {
   );
 }
 
-// The current time for this visit (connection() above makes sure it's read
-// when someone visits, not at build time). It's a separate function because
+// The current time for this visit (requireOwner() above read the login cookie,
+// so this runs when someone visits, not at build time). It's a separate function because
 // React components should only turn data into HTML; reading the clock is
 // loading data, like reading the database.
 function getRequestTime(): number {

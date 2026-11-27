@@ -90,3 +90,56 @@ export function validateFeedback(body: unknown): ValidationResult {
     },
   };
 }
+
+// ---- "Set up your café" form (after an owner signs up) ----------------------
+
+export const MAX_BRANCHES = 10;
+const MAX_BUSINESS_NAME_LENGTH = 100;
+const MAX_BRANCH_NAME_LENGTH = 60;
+
+type BusinessSetupResult =
+  | { ok: true; data: { businessName: string; branchNames: string[] } }
+  | { ok: false; error: string };
+
+// Checks the café name and the branch names (typed one per line).
+export function validateBusinessSetup(
+  businessName: unknown,
+  branchNamesText: unknown,
+): BusinessSetupResult {
+  if (typeof businessName !== "string" || typeof branchNamesText !== "string") {
+    return { ok: false, error: "Please fill in both fields." };
+  }
+
+  const name = businessName.trim();
+  if (name === "" || name.length > MAX_BUSINESS_NAME_LENGTH) {
+    return {
+      ok: false,
+      error: `Café name must be 1–${MAX_BUSINESS_NAME_LENGTH} characters.`,
+    };
+  }
+
+  // One branch per line; blank lines and extra spaces are ignored.
+  const branchNames = branchNamesText
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  if (branchNames.length === 0 || branchNames.length > MAX_BRANCHES) {
+    return {
+      ok: false,
+      error: `Add between 1 and ${MAX_BRANCHES} branches, one per line.`,
+    };
+  }
+  if (branchNames.some((branch) => branch.length > MAX_BRANCH_NAME_LENGTH)) {
+    return {
+      ok: false,
+      error: `Each branch name must be ${MAX_BRANCH_NAME_LENGTH} characters or fewer.`,
+    };
+  }
+  // "Downtown" and "downtown" count as the same branch.
+  const lowerCaseNames = new Set(branchNames.map((b) => b.toLowerCase()));
+  if (lowerCaseNames.size !== branchNames.length) {
+    return { ok: false, error: "Each branch needs a different name." };
+  }
+
+  return { ok: true, data: { businessName: name, branchNames } };
+}

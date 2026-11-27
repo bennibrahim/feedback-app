@@ -15,6 +15,10 @@ datasource db {
 model Business {
   id       String   @id @default(uuid()) @db.Uuid
   name     String
+  // The owner's login. Unique: one business per owner. Empty only for test
+  // businesses made before sign-up existed.
+  ownerId  String?  @unique @map("owner_id")
+  owner    User?    @relation(fields: [ownerId], references: [id])
   branches Branch[]
 
   @@map("businesses")
@@ -51,4 +55,90 @@ model Feedback {
   // Keeps "recent ratings from this address for this branch" fast (spam checks).
   @@index([branchId, ipHash, createdAt])
   @@map("feedback")
+}
+
+// ---------------------------------------------------------------------------
+// Owner logins. These tables belong to Better Auth (our login library): it
+// expects exactly these fields. We only choose the table and column names.
+// Passwords are never stored in plain text: Better Auth keeps a scrypt hash
+// in accounts.password.
+// ---------------------------------------------------------------------------
+
+// A person who can log in (a café owner).
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  sessions      Session[]
+  accounts      Account[]
+  business      Business?
+
+  @@map("users")
+}
+
+// One logged-in browser. The token is what the login cookie points to.
+model Session {
+  id        String   @id
+  expiresAt DateTime @map("expires_at")
+  token     String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// How a user logs in. For email + password: providerId is "credential"
+// and password holds the hash. (Other fields are for social logins.)
+model Account {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+// Short-lived codes (e.g. for email verification, which v1 doesn't use yet).
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+// Counts login and sign-up attempts, to slow down password guessing.
+// Kept in the database (not in memory) because on Vercel each request can
+// run on a different server, which wouldn't share memory.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("rate_limits")
 }

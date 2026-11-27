@@ -1,52 +1,41 @@
-// Owner page: a printable QR code for each branch of one business.
-// URL: /owner/<business id>/qr
-// There's no owner login in v1, so this link itself is the key to the page.
+// Owner page: a printable QR code for each branch of the owner's business.
+// URL: /dashboard/qr (only for the logged-in owner)
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { redirect } from "next/navigation";
+import { requireOwner } from "@/lib/dal";
 import { prisma } from "@/lib/db";
 import { getFeedbackUrl, makeQrCodePng } from "@/lib/qr";
-import { isValidUuid } from "@/lib/validation";
 
-export default function QrCodesPage({
-  params,
-}: PageProps<"/owner/[businessId]/qr">) {
+export default function QrCodesPage() {
   return (
     <main className="flex-1 bg-stone-100 px-4 py-10 font-sans dark:bg-stone-950 print:bg-white print:p-0">
       <div className="mx-auto max-w-5xl">
         <Suspense fallback={<LoadingPlaceholder />}>
-          <QrCodeList params={params} />
+          <QrCodeList />
         </Suspense>
       </div>
     </main>
   );
 }
 
-// Loads the business and its branches, then makes a QR code for each branch.
-// It reads the URL and the database, so it has to sit inside <Suspense>.
-async function QrCodeList({
-  params,
-}: {
-  params: Promise<{ businessId: string }>;
-}) {
-  const { businessId } = await params;
-  if (!isValidUuid(businessId)) notFound();
+// Loads the owner's business and its branches, then makes a QR code for each.
+// It reads the login cookie and the database, so it sits inside <Suspense>.
+async function QrCodeList() {
+  // Logged-out visitors are sent to /login.
+  const owner = await requireOwner();
+  // No café yet? Set it up on the dashboard first.
+  if (!owner.business) redirect("/dashboard");
 
-  // Database work happens per visit, never while Next.js prerenders the page.
-  // (Logging in to Postgres uses random numbers, which prerendering forbids.)
-  await connection();
-
-  // One query, filtered by business: this business and only its own branches.
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
+  // One query, filtered by business: this owner's business and only its branches.
+  const business = await prisma.business.findUniqueOrThrow({
+    where: { id: owner.business.id },
     select: {
       name: true,
       branches: { select: { id: true, name: true }, orderBy: { name: "asc" } },
     },
   });
-  if (!business) notFound();
 
   // Each branch's link, plus a QR code picture of that link.
   const branches = await Promise.all(
@@ -61,7 +50,7 @@ async function QrCodeList({
     <>
       <header className="mb-8 text-center print:mb-6">
         <Link
-          href={`/owner/${businessId}`}
+          href="/dashboard"
           className="mb-4 inline-block text-sm font-medium text-amber-700 hover:underline dark:text-amber-400 print:hidden"
         >
           ← Dashboard
