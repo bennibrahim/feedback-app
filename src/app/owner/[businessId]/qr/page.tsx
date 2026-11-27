@@ -3,6 +3,7 @@
 // There's no owner login in v1, so this link itself is the key to the page.
 import { Suspense } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getFeedbackUrl, makeQrCodePng } from "@/lib/qr";
@@ -54,6 +55,12 @@ async function QrCodeList({
   return (
     <>
       <header className="mb-8 text-center print:mb-6">
+        <Link
+          href={`/owner/${businessId}`}
+          className="mb-4 inline-block text-sm font-medium text-amber-700 hover:underline dark:text-amber-400 print:hidden"
+        >
+          ← Dashboard
+        </Link>
         <h1 className="text-2xl font-semibold text-stone-900 dark:text-stone-50 print:text-black">
           {business.name}: QR codes
         </h1>
